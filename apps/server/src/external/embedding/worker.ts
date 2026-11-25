@@ -6,11 +6,14 @@
  */
 import { parentPort, workerData } from "node:worker_threads";
 import { env, pipeline } from "@xenova/transformers";
-import {
-  type EmbedTokenizer,
-  MAX_EMBED_TOKENS,
-  truncateForEmbedding,
-} from "./truncate.js";
+import type { EmbedTokenizer } from "./truncate.js";
+
+// Same .ts/.js switch as the worker URL in bge.ts. Tests start this file from
+// src/ under plain Node (type stripping, no tsx loader), which does not map a
+// "./truncate.js" specifier to truncate.ts; the built dist/ uses truncate.js.
+const { MAX_EMBED_TOKENS, truncateForEmbedding } = (await import(
+  import.meta.url.endsWith(".ts") ? "./truncate.ts" : "./truncate.js"
+)) as typeof import("./truncate.js");
 
 export interface EmbedWorkerData {
   modelId: string;
