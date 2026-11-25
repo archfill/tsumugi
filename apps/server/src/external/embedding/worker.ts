@@ -6,6 +6,11 @@
  */
 import { parentPort, workerData } from "node:worker_threads";
 import { env, pipeline } from "@xenova/transformers";
+import {
+  type EmbedTokenizer,
+  MAX_EMBED_TOKENS,
+  truncateForEmbedding,
+} from "./truncate.js";
 
 export interface EmbedWorkerData {
   modelId: string;
@@ -39,6 +44,13 @@ function getPipeline(): Promise<any> {
   if (pipePromise === null) {
     pipePromise = pipeline("feature-extraction", data.modelId, {
       quantized: data.quantized,
+    }).then((pipe) => {
+      // Backstop for truncateForEmbedding (see truncate.ts): the pipeline
+      // tokenizes with truncation enabled, so this caps the sequence even if
+      // re-encoding the decoded text drifts by a token or two.
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+      pipe.tokenizer.model_max_length = MAX_EMBED_TOKENS;
+      return pipe;
     });
     // Allow a retry on the next request if model loading failed.
     pipePromise.catch(() => {
@@ -50,8 +62,12 @@ function getPipeline(): Promise<any> {
 
 async function run(texts: string[]): Promise<Float32Array[]> {
   const pipe = await getPipeline();
+  // Cap the embedding input only; callers keep storing the full content.
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+  const tokenizer = pipe.tokenizer as EmbedTokenizer;
+  const inputs = texts.map((t) => truncateForEmbedding(t, tokenizer));
   // eslint-disable-next-line @typescript-eslint/no-unsafe-call
-  const output = await pipe(texts.length === 1 ? texts[0] : texts, {
+  const output = await pipe(inputs.length === 1 ? inputs[0] : inputs, {
     pooling: "cls",
     normalize: true,
   });
