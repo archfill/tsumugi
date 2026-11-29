@@ -30,10 +30,19 @@
 - DB の変更は `store/migrations/` に番号付きの SQL を足す。適用済みのものは書き換えない
 - SQLite は cgo なし（`modernc.org/sqlite`）。クロスビルドは `CGO_ENABLED=0`
 
-## hook の設定例
+## 配布
 
-端末の設定は手で足す（このリポジトリでは変えない）。環境変数は `TSUMUGI_URL` と、`TSUMUGI_TOKEN`（無ければ `~/.config/tsumugi/token`、権限 600）。
-どちらも無ければ何もしない。失敗しても作業は止めない（exit 0・出力なし）。
+- イメージ: `docker build -f v2/Dockerfile v2`（build は `golang:1.27-bookworm`、実行は `distroless/static-debian12:nonroot`、cgo なし）。entrypoint は `tsumugi-server`、既定の引数は `serve`
+- 待ち受け: `:8080` が API（`/mcp`・`/hook/*`・`/healthz`、Bearer 必須は `/healthz` 以外）、`:8081` が画面（ログインなし。forward-auth の後ろ以外に出さない）
+- 環境変数（イメージの既定）: `TSUMUGI_DB=/data/tsumugi.db`、`TSUMUGI_LISTEN=:8080`、`TSUMUGI_UI_LISTEN=:8081`。`/data` は volume にして永続化する。`TSUMUGI_REPORT_EVERY_TURNS` は既定 5
+- `serve` は DB のディレクトリに書けないとき、その旨を出して止まる
+- health check は compose 側で `tsumugi-server healthcheck`（`TSUMUGI_LISTEN` のポートの `/healthz` を 2 秒で叩き、200 で exit 0）。distroless に curl が無いため
+- agent の token は `tsumugi-server agent add --harness <name> --device <name>`（値は 1 回だけ表示。ここにもコミットにも書かない）
+
+## 端末の設定
+
+端末の設定は手で足す（このリポジトリでは変えない）。環境変数は `TSUMUGI_URL`（server の API 側、例 `https://<host>`）と、token は次の順で探す: `TSUMUGI_TOKEN` → `TSUMUGI_TOKEN_FILE`（ファイルのパス、`~` を展開）→ `~/.config/tsumugi/token`（権限 600）。
+URL か token が無ければ何もしない。失敗しても作業は止めない（exit 0・出力なし）。
 
 Claude Code（`~/.claude/settings.json`）:
 
@@ -53,6 +62,20 @@ Codex（`~/.codex/hooks.json`。形は同じ。初回は `/hooks` で trust す�
   "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "tsumugi-hook user-prompt", "timeout": 5}]}],
   "Stop":             [{"hooks": [{"type": "command", "command": "tsumugi-hook stop", "timeout": 5}]}]
 }}
+```
+
+MCP（hook と同じ token を使う）:
+
+```
+# Claude Code
+claude mcp add --transport http tsumugi "$TSUMUGI_URL/mcp" --header "Authorization: Bearer $(cat ~/.config/tsumugi/token)"
+```
+
+```toml
+# Codex（~/.codex/config.toml）。token は環境変数から読ませる
+[mcp_servers.tsumugi]
+url = "https://<host>/mcp"
+bearer_token_env_var = "TSUMUGI_TOKEN"
 ```
 
 `stop` は block しないとき `{}` を出す（Codex は Stop の標準出力に JSON を求め、Claude Code も `{}` は決定なしとして読む）。

@@ -7,9 +7,11 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"text/tabwriter"
 	"time"
@@ -29,6 +31,7 @@ const usage = `usage:
   tsumugi-server agent add --harness <name> --device <name>
   tsumugi-server agent list
   tsumugi-server agent revoke <agent-id>
+  tsumugi-server healthcheck
 environment: TSUMUGI_LISTEN (default :8080), TSUMUGI_DB (default ./tsumugi.db),
   TSUMUGI_REPORT_EVERY_TURNS (default 5),
   TSUMUGI_UI_LISTEN (default :8081, empty = no pages; keep it behind forward auth)`
@@ -50,6 +53,8 @@ func run(args []string) error {
 	switch args[0] {
 	case "serve":
 		return serve(ctx, cfg)
+	case "healthcheck":
+		return healthcheck(ctx, cfg.Listen, 2*time.Second)
 	case "agent":
 		if len(args) < 2 {
 			return errors.New(usage)
@@ -59,7 +64,54 @@ func run(args []string) error {
 	return errors.New(usage)
 }
 
+// healthcheck asks the local API listener for /healthz. It exists because the
+// runtime image has no curl.
+func healthcheck(ctx context.Context, listen string, timeout time.Duration) error {
+	_, port, err := net.SplitHostPort(listen)
+	if err != nil || port == "" {
+		return fmt.Errorf("cannot find the port in TSUMUGI_LISTEN %q", listen)
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+net.JoinHostPort("127.0.0.1", port)+"/healthz", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("healthz returned %d", resp.StatusCode)
+	}
+	return nil
+}
+
+// checkDBDir stops early, with a clear message, when the directory of the
+// database file is missing or cannot be written.
+func checkDBDir(dbPath string) error {
+	dir := filepath.Dir(dbPath)
+	info, err := os.Stat(dir)
+	if err != nil {
+		return fmt.Errorf("database directory %q is not usable (TSUMUGI_DB=%q): %w", dir, dbPath, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("database directory %q is not a directory (TSUMUGI_DB=%q)", dir, dbPath)
+	}
+	f, err := os.CreateTemp(dir, ".tsumugi-write-check-*")
+	if err != nil {
+		return fmt.Errorf("database directory %q is not writable by this user (TSUMUGI_DB=%q): %w", dir, dbPath, err)
+	}
+	name := f.Name()
+	f.Close()
+	return os.Remove(name)
+}
+
 func serve(ctx context.Context, cfg config.Config) error {
+	if err := checkDBDir(cfg.DB); err != nil {
+		return err
+	}
 	st, err := store.Open(ctx, cfg.DB)
 	if err != nil {
 		return err

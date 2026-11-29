@@ -211,6 +211,35 @@ func TestTokenFile(t *testing.T) {
 	}
 }
 
+func TestTokenFileEnv(t *testing.T) {
+	r := newRig(t, 5)
+	stdin := `{"session_id":"s10","cwd":"` + r.home + `"}`
+	custom := filepath.Join(r.home, "secrets", "tok")
+	os.MkdirAll(filepath.Dir(custom), 0o700)
+	os.WriteFile(custom, []byte(r.token+"\n"), 0o600)
+	// A wrong default file must lose to TSUMUGI_TOKEN_FILE.
+	def := filepath.Join(r.home, ".config", "tsumugi")
+	os.MkdirAll(def, 0o700)
+	os.WriteFile(filepath.Join(def, "token"), []byte("tsu_wrong\n"), 0o600)
+
+	for name, path := range map[string]string{"absolute": custom, "tilde": "~/secrets/tok"} {
+		out := r.run("session-start", stdin, map[string]string{"TSUMUGI_URL": r.url, "TSUMUGI_TOKEN_FILE": path})
+		if !strings.Contains(out, "session_id: s10") {
+			t.Errorf("%s: token file not used: %q", name, out)
+		}
+	}
+	// TSUMUGI_TOKEN wins over TSUMUGI_TOKEN_FILE.
+	out := r.run("session-start", stdin, map[string]string{"TSUMUGI_URL": r.url, "TSUMUGI_TOKEN": "tsu_wrong", "TSUMUGI_TOKEN_FILE": custom})
+	if out != "" {
+		t.Errorf("TSUMUGI_TOKEN should take precedence, got %q", out)
+	}
+	// A missing TSUMUGI_TOKEN_FILE falls back to the default file (wrong token here: silent).
+	out = r.run("session-start", stdin, map[string]string{"TSUMUGI_URL": r.url, "TSUMUGI_TOKEN_FILE": filepath.Join(r.home, "none")})
+	if out != "" {
+		t.Errorf("fallback to default file expected to use the wrong token, got %q", out)
+	}
+}
+
 func TestProject(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()

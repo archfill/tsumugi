@@ -65,6 +65,11 @@ func Run(ctx context.Context, e Env) {
 	}
 	token := strings.TrimSpace(e.Getenv("TSUMUGI_TOKEN"))
 	if token == "" {
+		if p := strings.TrimSpace(e.Getenv("TSUMUGI_TOKEN_FILE")); p != "" {
+			token = readTokenFile(expandHome(p, e.HomeDir), l)
+		}
+	}
+	if token == "" {
 		token = readTokenFile(filepath.Join(e.HomeDir, ".config", "tsumugi", "token"), l)
 	}
 	if token == "" {
@@ -183,6 +188,17 @@ func errKind(err error) string {
 	default:
 		return "network or read error"
 	}
+}
+
+// expandHome expands a leading "~" or "~/" to home.
+func expandHome(p, home string) string {
+	if p == "~" {
+		return home
+	}
+	if strings.HasPrefix(p, "~/") {
+		return filepath.Join(home, p[2:])
+	}
+	return p
 }
 
 func readTokenFile(path string, l *logger) string {
