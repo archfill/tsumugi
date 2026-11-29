@@ -4,14 +4,14 @@
 
 ## 置き場と依存の向き
 
-`cmd → mcpserver / hookhttp / auth → report / hook → redact / store → config`（下へだけ向かう。`internal/` に閉じる）。
+`cmd → mcpserver / hookhttp / ui / auth → report / hook → redact / store → config`（下へだけ向かう。`internal/` に閉じる）。
 `cmd/tsumugi-hook → hookcli → redact / hookapi`（server のコードには依存しない。`hookapi` は HTTP の JSON の型だけ）
 
 | 場所 | 役割 |
 | --- | --- |
 | `cmd/tsumugi-server` | `serve`、`agent add/list/revoke`。配線だけ |
 | `cmd/tsumugi-hook` | hook 用の実行ファイル（`session-start`・`user-prompt`・`stop`）。薄い main だけ |
-| `internal/config` | 環境変数（`TSUMUGI_LISTEN`、`TSUMUGI_DB`、`TSUMUGI_REPORT_EVERY_TURNS`） |
+| `internal/config` | 環境変数（`TSUMUGI_LISTEN`、`TSUMUGI_UI_LISTEN`、`TSUMUGI_DB`、`TSUMUGI_REPORT_EVERY_TURNS`） |
 | `internal/store` | SQLite、migration（`migrations/*.sql` を順に当てる）、クエリ |
 | `internal/auth` | token の発行と Bearer の検証 middleware |
 | `internal/report` | 報告・作業の use case と入力の検証 |
@@ -20,9 +20,12 @@
 | `internal/hookhttp` | `/hook/*`（Bearer 必須）の受け渡しだけ |
 | `internal/hookapi` | `/hook/*` の JSON の型（server と `tsumugi-hook` で共有） |
 | `internal/hookcli` | `tsumugi-hook` の本体。失敗しても exit 0・出力なし、ログは `~/.cache/tsumugi/hook.log` |
+| `internal/ui` | 読むだけの画面（`html/template` と htmx を embed。`templates/`・`static/`）。書き換えの操作は作らない |
 | `internal/redact` | 秘密を `[REDACTED:<種類>]` に置き換える。hook が送る前と server が保存する前の両方で通す |
 
 - 入力の検証は `report` に置く。`mcpserver` に判断を足さない
+- 画面は `TSUMUGI_UI_LISTEN`（既定 `:8081`、空なら出さない）の別の待ち受けで配り、ログインを持たない。**画面の待ち受けは forward-auth（traefik-forward-auth）の後ろ以外に出さない**。`/mcp`・`/hook` の待ち受け（`TSUMUGI_LISTEN`）には画面を載せない
+- 画面は CSP（`script-src 'self'; style-src 'self'`）を付ける。インラインの script・style と `template.HTML` を使わない。`static/htmx.min.js` は npm の `htmx.org` の `dist/htmx.min.js` をそのまま置く（書き換えない）
 - 「誰から」は token から決める。ツールの入力で名乗らせない
 - DB の変更は `store/migrations/` に番号付きの SQL を足す。適用済みのものは書き換えない
 - SQLite は cgo なし（`modernc.org/sqlite`）。クロスビルドは `CGO_ENABLED=0`

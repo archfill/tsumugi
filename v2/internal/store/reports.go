@@ -129,6 +129,13 @@ func (s *Store) GetTask(ctx context.Context, id string) (Task, error) {
 // ListTasks returns tasks filtered by project (if non-empty) and statuses,
 // most recently updated first, with the latest report's remaining text.
 func (s *Store) ListTasks(ctx context.Context, project string, statuses []string) ([]TaskWithRemaining, error) {
+	return s.ListTasksByAgent(ctx, project, statuses, "")
+}
+
+// ListTasksByAgent is ListTasks restricted, when agentID is non-empty, to
+// tasks that agent has written at least one report for. Empty statuses means
+// every status.
+func (s *Store) ListTasksByAgent(ctx context.Context, project string, statuses []string, agentID string) ([]TaskWithRemaining, error) {
 	q := `SELECT t.id, t.project, t.title, t.status, t.created_at, t.updated_at,
 	        COALESCE(r.remaining, ''), COALESCE(r.created_at, ''), COALESCE(r.agent_id, '')
 	      FROM tasks t
@@ -138,6 +145,10 @@ func (s *Store) ListTasks(ctx context.Context, project string, statuses []string
 	if project != "" {
 		q += ` AND t.project = ?`
 		args = append(args, project)
+	}
+	if agentID != "" {
+		q += ` AND EXISTS (SELECT 1 FROM reports x WHERE x.task_id = t.id AND x.agent_id = ?)`
+		args = append(args, agentID)
 	}
 	if len(statuses) > 0 {
 		q += ` AND t.status IN (?` + strings.Repeat(`, ?`, len(statuses)-1) + `)`

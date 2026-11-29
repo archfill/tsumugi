@@ -1,0 +1,22 @@
+{{define "content"}}
+<h1>{{.Task.Title}}</h1>
+<p class="meta"><span class="badge s-{{.Task.Status}}">{{status .Task.Status}}</span> {{.Task.Project}} · 作成 {{jst .Task.CreatedAt}} · 更新 {{jst .Task.UpdatedAt}}</p>
+<h2>報告（新しい順）</h2>
+{{range .Reports}}<article class="report">
+<header>
+<strong>{{.From}}</strong> · {{jst .CreatedAt}} · <a href="/sessions/{{.SessionID}}">セッション</a>
+</header>
+{{if .Places}}<ul class="places">{{range .Places}}<li>{{.}}</li>{{end}}</ul>{{end}}
+<h3>結果</h3>
+<div class="pre">{{.Result}}</div>
+{{if .Background}}<h3>経緯</h3>
+<div class="pre">{{.Background}}</div>{{end}}
+{{if .Decisions}}<h3>決めたこと</h3>
+<div class="pre">{{.Decisions}}</div>{{end}}
+<h3>残り</h3>
+<div class="pre">{{.Remaining}}</div>
+{{if .OpenQuestions}}<h3>未解決の問い</h3>
+<div class="pre">{{.OpenQuestions}}</div>{{end}}
+</article>
+{{else}}<p class="empty">報告はまだありません。</p>{{end}}
+{{end}}

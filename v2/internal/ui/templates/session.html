@@ -1,0 +1,23 @@
+{{define "content"}}
+<h1>セッション</h1>
+<p class="meta">{{.Agent}} · {{.Session.Project}} · 開始 {{jst .Session.StartedAt}}</p>
+<h2>このセッションの報告</h2>
+{{if .Reports}}<ul class="plain">
+{{range .Reports}}<li><a href="/tasks/{{.TaskID}}">{{.TaskTitle}}</a> <span class="meta">{{jst .CreatedAt}}</span></li>
+{{end}}</ul>{{else}}<p class="empty">報告はありません。</p>{{end}}
+<h2>Stop の判定</h2>
+{{if .Checks}}<div class="table-wrap"><table>
+<thead><tr><th>いつ</th><th>未報告のターン</th><th>止めたか</th></tr></thead>
+<tbody>
+{{range .Checks}}<tr><td>{{jst .CreatedAt}}</td><td class="num">{{.UnreportedTurns}}</td><td>{{if .Blocked}}止めた{{else}}止めない{{end}}</td></tr>
+{{end}}</tbody></table></div>{{else}}<p class="empty">判定はありません。</p>{{end}}
+<h2>会話</h2>
+{{range .Turns}}<section class="turn">
+<div class="meta">#{{.Seq}} · {{jst .CreatedAt}}</div>
+<h3>発言</h3>
+{{if .Prompt}}<div class="pre">{{.Prompt}}</div>{{else}}<p class="empty">（発言なし）</p>{{end}}
+<h3>返答</h3>
+{{if .Reply}}<div class="pre">{{.Reply}}</div>{{else}}<p class="empty">（返答なし）</p>{{end}}
+</section>
+{{else}}<p class="empty">会話はありません。</p>{{end}}
+{{end}}

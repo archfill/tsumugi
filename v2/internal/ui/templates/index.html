@@ -1,0 +1,21 @@
+{{define "content"}}
+<h1>作業の一覧</h1>
+<form class="filters" action="/tasks" method="get" hx-get="/tasks" hx-target="#task-list" hx-push-url="true" hx-trigger="change">
+<label>project
+<select name="project">
+<option value="">すべて</option>
+{{range .Projects}}<option value="{{.}}"{{if eq . $.Project}} selected{{end}}>{{.}}</option>
+{{end}}</select></label>
+<label>状態
+<select name="status">
+{{range .StatusOptions}}<option value="{{.Value}}"{{if eq .Value $.Status}} selected{{end}}>{{.Label}}</option>
+{{end}}</select></label>
+<label>agent
+<select name="agent">
+<option value="">すべて</option>
+{{range .Agents}}<option value="{{.ID}}"{{if eq .ID $.Agent}} selected{{end}}>{{.Harness}} on {{.Device}}</option>
+{{end}}</select></label>
+<button type="submit">絞り込む</button>
+</form>
+<div id="task-list">{{template "tasklist" .}}</div>
+{{end}}

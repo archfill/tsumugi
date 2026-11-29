@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="htmx-config" content='{"includeIndicatorStyles":false}'>
+<title>{{.Title}} - tsumugi</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/htmx.min.js" defer></script>
+</head>
+<body>
+<header class="top">
+<a class="brand" href="/">tsumugi</a>
+<nav>
+<a href="/"{{if eq .Active "tasks"}} aria-current="page"{{end}}>作業</a>
+<a href="/search"{{if eq .Active "search"}} aria-current="page"{{end}}>検索</a>
+<a href="/stats"{{if eq .Active "stats"}} aria-current="page"{{end}}>数字</a>
+</nav>
+</header>
+<main>
+{{template "content" .}}
+</main>
+</body>
+</html>

@@ -1,0 +1,25 @@
+{{define "content"}}
+<h1>数字</h1>
+<form class="filters" action="/stats" method="get">
+<label>期間
+<select name="days">
+{{range .DaysOptions}}<option value="{{.}}"{{if eq . $.Days}} selected{{end}}>{{if eq . 0}}すべて{{else}}直近 {{.}} 日{{end}}</option>
+{{end}}</select></label>
+<button type="submit">表示</button>
+</form>
+<div class="table-wrap"><table class="totals">
+<thead><tr>
+<th>agent</th><th>セッション</th><th>ターン</th><th>報告</th><th>報告/セッション</th>
+<th>Stop 判定</th><th>止めた</th><th>止めた後に報告</th><th>割合</th>
+<th>報告の長さ 平均</th><th>中央値</th>
+</tr></thead>
+<tbody>
+{{range .Rows}}<tr>
+<th scope="row">{{.Label}}</th>
+<td class="num">{{.Sessions}}</td><td class="num">{{.Turns}}</td><td class="num">{{.Reports}}</td><td class="num">{{.ReportsPerSession}}</td>
+<td class="num">{{.Checks}}</td><td class="num">{{.Blocked}}</td><td class="num">{{.Followed}}</td><td class="num">{{.FollowedRate}}</td>
+<td class="num">{{.AvgLen}}</td><td class="num">{{.MedianLen}}</td>
+</tr>
+{{end}}</tbody></table></div>
+<p class="note">期間は、セッションは開始、ターン・報告・Stop 判定は作成の時刻で数える。「止めた後に報告」は、止めたあと同じセッションで次の判定までに報告が書かれた数。報告の長さは結果・経緯・決めたこと・残り・未解決の問いの文字数の合計。</p>
+{{end}}

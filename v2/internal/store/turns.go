@@ -101,6 +101,7 @@ func (s *Store) TurnsForSession(ctx context.Context, sessionID string) ([]Turn, 
 // StopCheck is a recorded Stop decision.
 type StopCheck struct {
 	SessionID       string
+	CreatedAt       string
 	UnreportedTurns int
 	Blocked         bool
 }
@@ -108,7 +109,7 @@ type StopCheck struct {
 // StopChecksForSession returns the session's Stop decisions in order.
 func (s *Store) StopChecksForSession(ctx context.Context, sessionID string) ([]StopCheck, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT session_id, unreported_turns, blocked FROM stop_checks WHERE session_id = ? ORDER BY id`, sessionID)
+		`SELECT session_id, created_at, unreported_turns, blocked FROM stop_checks WHERE session_id = ? ORDER BY id`, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +118,7 @@ func (s *Store) StopChecksForSession(ctx context.Context, sessionID string) ([]S
 	for rows.Next() {
 		var x StopCheck
 		var b int
-		if err := rows.Scan(&x.SessionID, &x.UnreportedTurns, &b); err != nil {
+		if err := rows.Scan(&x.SessionID, &x.CreatedAt, &x.UnreportedTurns, &b); err != nil {
 			return nil, err
 		}
 		x.Blocked = b == 1

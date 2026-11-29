@@ -1,0 +1,21 @@
+{{define "content"}}
+<h1>検索</h1>
+<form class="filters" action="/search" method="get">
+<label>語（空白で区切るとすべてを含む）
+<input type="search" name="q" value="{{.Q}}" autofocus></label>
+<label>project
+<select name="project">
+<option value="">すべて</option>
+{{range .Projects}}<option value="{{.}}"{{if eq . $.Project}} selected{{end}}>{{.}}</option>
+{{end}}</select></label>
+<button type="submit">探す</button>
+</form>
+{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+{{if .Searched}}{{if .Hits}}<ul class="rows">
+{{range .Hits}}<li class="row">
+<div class="row-head"><span class="badge k-{{.Kind}}">{{if eq .Kind "report"}}報告{{else}}会話{{end}}</span> <a class="title" href="{{.Link}}">{{.Heading}}</a></div>
+<div class="meta">{{.Project}} · {{jst .CreatedAt}}</div>
+<div class="snippet">{{.Before}}{{if .Match}}<mark>{{.Match}}</mark>{{end}}{{.After}}</div>
+</li>
+{{end}}</ul>{{else}}<p class="empty">見つかりませんでした。</p>{{end}}{{end}}
+{{end}}

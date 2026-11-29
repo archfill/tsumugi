@@ -21,6 +21,7 @@ import (
 	"github.com/archfill/tsumugi/v2/internal/mcpserver"
 	"github.com/archfill/tsumugi/v2/internal/report"
 	"github.com/archfill/tsumugi/v2/internal/store"
+	"github.com/archfill/tsumugi/v2/internal/ui"
 )
 
 const usage = `usage:
@@ -29,7 +30,8 @@ const usage = `usage:
   tsumugi-server agent list
   tsumugi-server agent revoke <agent-id>
 environment: TSUMUGI_LISTEN (default :8080), TSUMUGI_DB (default ./tsumugi.db),
-  TSUMUGI_REPORT_EVERY_TURNS (default 5)`
+  TSUMUGI_REPORT_EVERY_TURNS (default 5),
+  TSUMUGI_UI_LISTEN (default :8081, empty = no pages; keep it behind forward auth)`
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -64,6 +66,39 @@ func serve(ctx context.Context, cfg config.Config) error {
 	}
 	defer st.Close()
 
+	servers := []*http.Server{{
+		Addr: cfg.Listen, Handler: apiHandler(st, cfg), ReadHeaderTimeout: 10 * time.Second,
+	}}
+	if cfg.UIListen != "" {
+		servers = append(servers, &http.Server{
+			Addr: cfg.UIListen, Handler: uiHandler(st), ReadHeaderTimeout: 10 * time.Second,
+		})
+	}
+	errCh := make(chan error, len(servers))
+	for _, srv := range servers {
+		go func() { errCh <- srv.ListenAndServe() }()
+	}
+	log.Printf("listening on %s (db %s)", cfg.Listen, cfg.DB)
+	if cfg.UIListen != "" {
+		log.Printf("pages on %s (no login: keep it behind forward auth)", cfg.UIListen)
+	}
+	var runErr error
+	select {
+	case runErr = <-errCh:
+	case <-ctx.Done():
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for _, srv := range servers {
+		if err := srv.Shutdown(shutdownCtx); runErr == nil {
+			runErr = err
+		}
+	}
+	return runErr
+}
+
+// apiHandler serves /mcp and /hook (Bearer token) and the health check.
+func apiHandler(st *store.Store, cfg config.Config) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintln(w, "ok")
@@ -71,19 +106,13 @@ func serve(ctx context.Context, cfg config.Config) error {
 	mcpHandler := mcpserver.Handler(mcpserver.New(report.New(st)))
 	mux.Handle("/mcp", auth.Middleware(st)(mcpHandler))
 	mux.Handle("/hook/", auth.Middleware(st)(hookhttp.Handler(hook.New(st, cfg.ReportEveryTurns))))
+	return mux
+}
 
-	srv := &http.Server{Addr: cfg.Listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
-	errCh := make(chan error, 1)
-	go func() { errCh <- srv.ListenAndServe() }()
-	log.Printf("listening on %s (db %s)", cfg.Listen, cfg.DB)
-	select {
-	case err := <-errCh:
-		return err
-	case <-ctx.Done():
-	}
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	return srv.Shutdown(shutdownCtx)
+// uiHandler serves the read-only pages. It has no login, so it must be
+// exposed only behind forward auth and never on the API listener.
+func uiHandler(st *store.Store) http.Handler {
+	return ui.Handler(st, report.New(st))
 }
 
 func agentCmd(ctx context.Context, cfg config.Config, sub string, args []string) error {

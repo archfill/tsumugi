@@ -1,0 +1,7 @@
+{{define "tasklist"}}{{if .Rows}}<ul class="rows">
+{{range .Rows}}<li class="row">
+<div class="row-head"><a class="title" href="/tasks/{{.ID}}">{{.Title}}</a> <span class="badge s-{{.Status}}">{{status .Status}}</span></div>
+<div class="meta">{{.Project}} · {{jst .UpdatedAt}}{{if .LastAgent}} · {{.LastAgent}}{{end}}</div>
+{{if .Remaining}}<div class="remaining">残り: {{.Remaining}}</div>{{end}}
+</li>
+{{end}}</ul>{{else}}<p class="empty">該当する作業はありません。</p>{{end}}{{end}}
