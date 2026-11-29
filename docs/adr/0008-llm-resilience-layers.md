@@ -1,7 +1,7 @@
 # ADR-008: LLM resilience を 3 層で構築する
 
 - 日付: 2026-06-14
-- ステータス: Superseded by ADR-003 (2026-07-26)
+- ステータス: Superseded by ADR-015（v1 の廃止に伴う）（以前: Superseded by ADR-003 (2026-07-26)）
 
 > Historical record: provider retry / fallback / cooldown runtime was removed
 > together with all server-side LLM calls. Historical DB columns remain only for

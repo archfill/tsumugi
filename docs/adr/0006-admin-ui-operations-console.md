@@ -2,7 +2,7 @@
 
 - 日付: 2026-06-14
 - 最終更新: 2026-07-26
-- ステータス: Accepted
+- ステータス: Superseded by ADR-015（2026-11-29、v2 への切り替え）
 - 影響 ADR: ADR-013 (provenance / outdated), ADR-014 (Three-layer architecture)
 
 ## コンテキスト

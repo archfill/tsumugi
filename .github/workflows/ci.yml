@@ -6,14 +6,13 @@ on:
   pull_request:
     branches: [main]
 
-# 同一ブランチへの連続 push で古い run を自動キャンセル
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: build & typecheck
+  go:
+    name: gofmt, vet, test, build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
 
@@ -21,82 +20,23 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
+      - name: Setup Go
+        uses: actions/setup-go@v6
         with:
-          version: 11.6.0
-          run_install: false
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
 
-      - name: Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-          cache: pnpm
+      - name: gofmt
+        run: test -z "$(gofmt -l .)"
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Vet
+        run: go vet ./...
 
-      - name: Typecheck (all workspaces)
-        run: pnpm typecheck
+      - name: Test
+        run: go test ./...
 
-      - name: Build (all workspaces)
-        run: pnpm -r build
+      - name: Build (linux/amd64)
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build ./cmd/...
 
-      - name: Compiled capture retirement CLI argument smoke
-        run: |
-          set +e
-          pnpm -C apps/server capture:retire-legacy --apply
-          exit_code=$?
-          test "$exit_code" -eq 2
-
-      - name: Compiled provenance policy eval smoke
-        run: pnpm -C apps/server eval:search-provenance-policy
-
-      - name: Test (all workspaces)
-        run: pnpm -r test
-
-  integration:
-    name: db integration
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          version: 11.6.0
-          run_install: false
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build shared package
-        run: pnpm --filter @tsumugi/shared build
-
-      - name: Start PostgreSQL
-        run: docker compose up -d --build --wait tsumugi-postgres
-
-      - name: Run migrations
-        env:
-          DATABASE_URL: postgresql://tsumugi:tsumugi_dev@localhost:5433/tsumugi
-        run: pnpm -C apps/server db:migrate
-
-      - name: Database smoke
-        env:
-          DATABASE_URL: postgresql://tsumugi:tsumugi_dev@localhost:5433/tsumugi
-        run: pnpm -C apps/server db:smoke
-
-      - name: Capture promotion integration
-        env:
-          DATABASE_URL: postgresql://tsumugi:tsumugi_dev@localhost:5433/tsumugi
-          TSUMUGI_ALLOW_DESTRUCTIVE_TEST_DB: "true"
-        run: pnpm -C apps/server test:integration
+      - name: Build (darwin/arm64)
+        run: CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build ./cmd/...

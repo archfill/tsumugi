@@ -1,7 +1,7 @@
 # ADR-010: Phase 4 (yui 移行) の戦略
 
 - 日付: 2026-06-15
-- ステータス: Accepted
+- ステータス: Superseded by ADR-015（v1 の廃止に伴う）
 
 > この ADR は移行方式、境界、lifecycle status の唯一の更新先であり、進捗は管理しない。
 > 実装状況と次の優先順位は [`../ROADMAP.md`](../ROADMAP.md) だけで管理する。
@@ -13,7 +13,7 @@
 ## コンテキスト
 
 Phase 0〜3 を通じて tsumugi は独立サービスとして本番稼働した
-(pve-docker + Traefik + TLS + Forgejo CI/CD)。
+(自宅の Docker ホスト + Traefik + TLS + Forgejo CI/CD)。
 
 次の Phase 4 は「内部利用システム (yui) の memory 関連モジュールを
 tsumugi 経由呼び出しに置換し、最終的に yui 側の memory 実装を撤去する」

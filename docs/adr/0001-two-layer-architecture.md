@@ -2,7 +2,7 @@
 
 - 日付: 2026-06-14
 - 最終更新: 2026-07-27
-- ステータス: Superseded by ADR-014 (2026-07-26)
+- ステータス: Superseded by ADR-015（v1 の廃止に伴う）（以前: Superseded by ADR-014 (2026-07-26)）
 
 > Historical record: observation / memory分離の原則はADR-014へ継承されたが、
 > layer番号とobservationからmemoryを自動合成する決定は置換された。

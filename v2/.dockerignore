@@ -1,9 +1,0 @@
-*.db
-*.db-*
-*.sqlite*
-tsumugi-server
-tsumugi-hook
-bin/
-dist/
-.git
-.env*

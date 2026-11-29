@@ -2,7 +2,7 @@
 
 - 日付: 2026-06-17
 - 最終更新: 2026-07-27
-- ステータス: Proposed
+- ステータス: Superseded by ADR-015（2026-11-29、v2 への切り替え）
 
 > Re-evaluation required: ADR-014のdeterministic captureにより、agentが
 > `save_observation`を呼ばないsessionにもLayer 1 captureとStop由来Layer 2 observationが残る。

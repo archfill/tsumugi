@@ -1,0 +1,17 @@
+.git
+.github
+.env*
+docs
+*.md
+Dockerfile
+.dockerignore
+flake.nix
+flake.lock
+mise.toml
+*.db
+*.db-*
+*.sqlite*
+tsumugi-server
+tsumugi-hook
+bin/
+dist/

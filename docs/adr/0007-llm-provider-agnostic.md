@@ -1,7 +1,7 @@
 # ADR-007: LLM は provider 非依存にする (OpenAI 互換 + Anthropic)
 
 - 日付: 2026-06-14
-- ステータス: Superseded by ADR-003 (2026-07-26)
+- ステータス: Superseded by ADR-015（v1 の廃止に伴う）（以前: Superseded by ADR-003 (2026-07-26)）
 
 > Historical record: server-side LLM provider runtime was removed when ADR-003
 > expanded the zero-LLM boundary to the entire server. This document describes

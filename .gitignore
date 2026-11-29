@@ -1,13 +1,3 @@
-# Node / TypeScript
-node_modules/
-dist/
-build/
-.tsbuildinfo
-*.tsbuildinfo
-
-# pnpm
-.pnpm-store/
-
 # Env
 .env
 .env.local
@@ -19,41 +9,20 @@ build/
 *.swp
 .DS_Store
 
-# Test / coverage
-coverage/
-.nyc_output/
-
-# DB / data dumps (root-level only; src/data/ は永続化層なので除外しない)
+# DB / data dumps
 *.db
+*.db-*
 *.sqlite
 *.sqlite3
 /data/
-
-# ML models / cache
-hf_cache/
-models/
-.cache/
-.transformers-cache/
 
 # Logs
 *.log
 logs/
 
-# Vite
-.vite/
-
 # Misc
 *.tgz
-.turbo/
 
-# Eval (private fixtures derived from yui internal data, bench output artifacts)
-apps/server/eval/fixtures-private/
-apps/server/eval/results/
-
-# yui → tsumugi migration staging (private data)
-apps/server/scripts/yui-migration/staging/
-integrations/claude-code/scripts/__pycache__/
-
-# Go (v2)
-v2/tsumugi.db*
-v2/tsumugi-server
+# Go build output
+/tsumugi-server
+/tsumugi-hook

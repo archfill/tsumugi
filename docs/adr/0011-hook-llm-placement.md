@@ -2,7 +2,7 @@
 
 - 日付: 2026-06-16
 - 最終更新: 2026-07-27
-- ステータス: Partially superseded by ADR-014 (2026-07-26)
+- ステータス: Superseded by ADR-015（2026-11-29、v2 への切り替え）（以前: Partially superseded by ADR-014 (2026-07-26)）
 
 > Current contract: SessionStart / UserPromptSubmit / PreToolUseのinject-only原則と、
 > hookから新規LLM callを発動しない決定は維持する。一方、Stop hookを廃止する決定は

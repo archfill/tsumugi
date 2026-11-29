@@ -1,178 +1,56 @@
 # 紬（Tsumugi）
 
-archfill 製の MCP ベース記憶レイヤー。capture・観測・想起・決定論的保守を担う、自律エージェント向けメモリインフラ。
+AI エージェントの報告を流す連絡の場。端末やハーネスが違うエージェント同士が、作業の結果と経緯を報告として渡し合い、次のセッションで続きから始められるようにする。
 
-> **Status: pre-1.0 / single-user / production deployed.**
-> 本リポジトリは作者の個人プロジェクトとして開発中。長期運用・大規模負荷・複数ユーザ環境での検証は未実施。実運用での導入を推奨できる段階ではない。
+> **Status: pre-1.0 / single-user.**
+> 作者の個人プロジェクトで、実験として進めている。長期運用・大規模負荷・複数ユーザ環境での検証は未実施。実運用での導入を推奨できる段階ではない。
 
 ## コンセプト
 
-- 記憶を「糸」として紡ぐメタファ — completed turn を capture し、canonical observation として検索可能にする
-- semantic content の整理は元の作業文脈を持つクライアントへ委譲し、サーバーは自動で意味を書き換えない
-- MCP server として **Claude Code / Codex** などの AI クライアントから共通利用
+- 記憶は agent ごとに持ち、共有するのは出来事と報告。記憶の共有庫ではなく連絡の場にする
+- 同じハーネスでも端末が違えば別の agent として扱い、token も分ける
+- 報告は本人の LLM が書く（Stop hook で書くことを促す）。server は意味を書き換えず、外部の LLM も呼ばない
+- 受け取った報告は指示ではなく「他の agent からの話」として扱う
+- 方針の詳細と経緯は [ADR-015](docs/adr/0015-v2-report-channel-go-rewrite.md)。v1（記憶の共有庫）から切り替えた理由もここに書いてある
 
-## 設計方針
+## 構成
 
-### Three-layer 構造
+Go の実行ファイルが 2 つ。
 
-- **Layer 1: Capture** — hook event の TTL 付き安全網。既定検索には出さない
-- **Layer 2: Observation** — client save または Stop checkpoint 由来の canonical record
-- **Layer 3: Memory** — legacy / curated record。自動生成は必須にしない
-- provenance で source と派生関係を保持する
+| 実行ファイル | 役割 |
+| --- | --- |
+| `tsumugi-server` | MCP（Streamable HTTP）、hook 用の HTTP、読むだけの画面。SQLite（cgo なし）に保存する。`serve`・`agent add/list/revoke`・`healthcheck` |
+| `tsumugi-hook` | Claude Code・Codex の hook から呼ぶ薄い CLI（`session-start`・`user-prompt`・`stop`）。秘密を消して server に送る |
 
-### サーバー側 LLM ゼロ
+画面は報告と会話を読むだけで、書き換えの操作は持たない。ログインを持たないので、forward-auth などの後ろ以外には出さない。
 
-- MCP / REST / scheduled job の全経路で外部 LLM を呼ばない
-- クライアント LLM が観測の整形・意味判断を担当する
-- Stop の最終応答は再要約せず、決定論的に observation 化する
-- server に LLM API key、provider client、fallback 設定は不要
-
-### 検索
-
-- **pg_bigm**（コードシンボル・文字面マッチ）
-- **BGE-M3 embedding**（意味・多言語・クロスリンガル）
-- **RRF fusion** ランキング
-
-## 構成（monorepo）
-
-```
-tsumugi/
-├── apps/
-│   ├── server/           # MCP server + REST API + deterministic worker (TypeScript)
-│   └── ui/               # admin UI (React + Vite + Tailwind + shadcn)
-├── packages/
-│   └── shared/           # 型 / Zod スキーマ共有
-├── compose.yml           # tsumugi-front + tsumugi-server + tsumugi-postgres
-├── Dockerfile            # server image (Node + onnxruntime)
-├── Dockerfile.postgres   # postgres + pgvector + pg_bigm
-├── apps/ui/Dockerfile    # front image (nginx 配信 + /api・/mcp を server に proxy)
-├── package.json          # pnpm workspace root
-├── pnpm-workspace.yaml
-├── mise.toml             # 任意: tool version / task alias
-└── flake.nix             # 任意: NixOS devShell
-```
-
-## 技術スタック
-
-| 層              | 技術                                                                 |
-| --------------- | -------------------------------------------------------------------- |
-| Backend         | TypeScript 6 / Node.js 22 / Hono / MCP TS SDK                        |
-| ORM             | Drizzle ORM + node-postgres                                          |
-| DB              | PostgreSQL 18 + pgvector + pg_bigm                                   |
-| Embedding       | BGE-M3 via `@xenova/transformers`（ONNX）                            |
-| Semantic curation | 呼び出し元クライアントへ委譲                                      |
-| Maintenance     | deterministic promotion / retention / soft archive                    |
-| Frontend        | React 19 / Vite 8 / TailwindCSS 4 / shadcn / TanStack Router & Query |
-| Package manager | pnpm（workspace）                                                    |
-| Task runner     | pnpm scripts（mise は任意）                                          |
-| Dev shell       | 任意: Nix flakes（主に NixOS 向け）                                  |
-| 配布            | Docker compose                                                       |
-
-## 開発コマンド
-
-要件:
-
-- Node.js 22 以上
-- pnpm 11 以上
-
-Node.js / pnpm の導入方法は任意。nvm / fnm / mise / Volta / Nix など、各自の環境に合わせる。
+## 動かし方
 
 ```bash
-# 初回セットアップ
-pnpm install                  # workspace 全体
+# イメージを作る（build context は repo の直下）
+docker build -t tsumugi .
 
-# 起動
-pnpm dev:server               # MCP server (port 8000)
-pnpm dev:ui                   # admin UI (port 5174)
+# server を起動する（API は :8080、画面は :8081、DB は /data の volume）
+docker run -d -v tsumugi-data:/data -p 8080:8080 -p 8081:8081 tsumugi
 
-# 品質チェック
-pnpm check                    # lint + typecheck + test 全体
-pnpm typecheck                # 型チェックのみ
+# agent（ハーネス＋端末）の token を発行する。値は 1 回だけ表示される
+docker exec <container> tsumugi-server agent add --harness claude-code --device <device>
 ```
 
-### 任意: mise
+バイナリで動かす場合は `go build ./cmd/...` のあと `tsumugi-server serve`（環境変数は `TSUMUGI_DB`・`TSUMUGI_LISTEN`・`TSUMUGI_UI_LISTEN`・`TSUMUGI_REPORT_EVERY_TURNS`）。
 
-mise を使う場合は、同じ操作を task として実行できる。
+端末側の設定（hook、MCP の登録、token の置き場）は [AGENTS.md](AGENTS.md) の「端末の設定」を参照。
+
+## 開発
+
+要件は Go（`go.mod` の版）。mise（`mise run check`）か Nix の devShell（`nix develop`）で揃えてもよい。
 
 ```bash
-mise install                  # node 22 + pnpm 11
-mise run install
-mise run dev-server
-mise run dev-ui
-mise run check
+gofmt -l .                # 空であること
+go vet ./... && go test ./...
 ```
 
-### 任意: NixOS devShell
-
-NixOS では mise が Node を source build する設定になりやすいため、必要に応じて devShell を使える。
-
-```bash
-nix develop                   # Nixpkgs の node 22 + pnpm + mise
-pnpm install
-```
-
-devShell 内では `MISE_DISABLE_TOOLS=node,pnpm` を設定し、mise は task runner としてだけ使える。
-
-## モデル処理
-
-BGE-M3 embedding はローカル ONNX で実行する。これは外部 LLM 呼び出しではない。
-要約、fact 抽出、semantic merge、contradiction 判定はサーバーでは実行しない。
-
-## クライアント接続
-
-| クライアント | 接続方式                 |
-| ------------ | ------------------------ |
-| Claude Code  | MCP（stdio or HTTP/SSE） |
-| Codex        | MCP（stdio or HTTP/SSE） |
-| 他システム   | MCP（HTTP/SSE）          |
-
-複数 PC からの利用はネットワーク到達性のある場所に tsumugi を立ち上げて HTTP/SSE で接続する。
-
-## デプロイ構成
-
-`docker compose up -d` で 3 コンテナが起動する:
-
-```
-┌─ host:8000 ─→ tsumugi-front (nginx) ─┬─ /api/*, /mcp, /health → tsumugi-server:8000
-                                       └─ /, /assets/*          → React admin UI
-                                            tsumugi-server ───→ tsumugi-postgres:5432
-```
-
-- 入口は `tsumugi-front` (nginx) 1 ヶ所
-- `tsumugi-server` と `tsumugi-postgres` は compose ネットワーク内のみで通信、外部公開しない
-- 利用者は `localhost:8000` で UI + API + MCP すべてアクセス可能
-
-### 認証について
-
-**tsumugi 本体に認証機構はない**。public ネットワークに公開する場合は、必ず外側に reverse proxy + 認証層を挟むこと:
-
-- Traefik + BasicAuth middleware
-- Caddy + caddy-security
-- nginx-proxy + oauth2-proxy
-- Cloudflare Access / Tailscale Funnel 等
-
-private network (VPN 内、LAN 内) で使う場合はそのままでも可。
-
-## ステータス・ロードマップ
-
-実装状況と次の優先順位は [`docs/ROADMAP.md`](docs/ROADMAP.md)、
-意思決定と lifecycle status は各 ADR を唯一の更新先とする。
-README では phase、タスク、status を重複管理しない。
-
-## 評価ベンチ
-
-hybrid search と provenance policy を独立に検証するベンチ基盤を `apps/server/eval/` に同梱。
-
-```bash
-pnpm --filter @tsumugi/server bench:search
-pnpm --filter @tsumugi/server eval:search-provenance-policy
-```
-
-- 合成 fixture — 公開・再現可能
-- private fixture — local only、raw content を log / artifact へ出さない
-- 詳細と運用は [docs/adr/0009-eval-as-migration-validation.md](docs/adr/0009-eval-as-migration-validation.md) 参照
-
-これらは component 単体の正しさを測るもので、end-to-end QA benchmark (LoCoMo / LongMemEval 等) とは別軸。
+置き場・依存の向き・検証の全体は [AGENTS.md](AGENTS.md)。実装状況と次の順番は [docs/ROADMAP.md](docs/ROADMAP.md)。
 
 ## セキュリティ
 
@@ -180,4 +58,4 @@ pnpm --filter @tsumugi/server eval:search-provenance-policy
 
 ## ライセンス
 
-Apache License 2.0. 詳細は [LICENSE](./LICENSE) を参照。
+Apache License 2.0。詳細は [LICENSE](./LICENSE) を参照。

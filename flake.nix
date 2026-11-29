@@ -28,14 +28,14 @@
         {
           default = pkgs.mkShell {
             packages = [
-              pkgs.nodejs_22
-              pkgs.pnpm
+              pkgs.go
+              pkgs.gopls
               pkgs.mise
             ];
 
             shellHook = ''
-              export MISE_DISABLE_TOOLS=node,pnpm
-              echo "tsumugi devShell: node $(node --version), pnpm $(pnpm --version)"
+              export MISE_DISABLE_TOOLS=go
+              echo "tsumugi devShell: $(go version)"
             '';
           };
         }

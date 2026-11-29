@@ -1,7 +1,7 @@
 # ADR-005: PostgreSQL 18 + Drizzle ORM 採用
 
 - 日付: 2026-06-14
-- ステータス: Accepted
+- ステータス: Superseded by ADR-015（2026-11-29、v2 への切り替え）
 
 ## コンテキスト
 
