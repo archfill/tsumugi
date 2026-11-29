@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/archfill/tsumugi/v2/internal/redact"
 	"github.com/archfill/tsumugi/v2/internal/store"
 )
 
@@ -87,9 +88,17 @@ func (s *Service) Write(ctx context.Context, agentID string, in Input) (Written,
 	case in.Remaining == "":
 		return Written{}, invalid("remaining is required (write what is left, or that nothing is)")
 	}
-	places := in.Places
-	if places == nil {
-		places = []string{}
+	// Secrets never reach the database, whatever the sender did.
+	in.Project = redact.Redact(in.Project)
+	in.TaskTitle = redact.Redact(in.TaskTitle)
+	in.Result = redact.Redact(in.Result)
+	in.Background = redact.Redact(in.Background)
+	in.Decisions = redact.Redact(in.Decisions)
+	in.Remaining = redact.Redact(in.Remaining)
+	in.OpenQuestions = redact.Redact(in.OpenQuestions)
+	places := make([]string, 0, len(in.Places))
+	for _, p := range in.Places {
+		places = append(places, redact.Redact(p))
 	}
 	placesJSON, err := json.Marshal(places)
 	if err != nil {

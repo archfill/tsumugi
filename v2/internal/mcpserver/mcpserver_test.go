@@ -110,3 +110,42 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatal("expected tool error for missing task")
 	}
 }
+
+// Older clients (Codex and others still send earlier protocol versions) must
+// be able to connect and call a tool.
+func TestOlderProtocolVersions(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	token, hash, _ := auth.NewToken()
+	st.InsertAgent(ctx, "codex", "mac", hash)
+	mux := http.NewServeMux()
+	mux.Handle("/mcp", auth.Middleware(st)(mcpserver.Handler(mcpserver.New(report.New(st)))))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	for _, version := range []string{"2025-11-25", "2025-06-18"} {
+		t.Run(version, func(t *testing.T) {
+			client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil)
+			cs, err := client.Connect(ctx, &mcp.StreamableClientTransport{
+				Endpoint:             srv.URL + "/mcp",
+				HTTPClient:           &http.Client{Transport: bearer{token}},
+				DisableStandaloneSSE: true,
+			}, &mcp.ClientSessionOptions{ProtocolVersion: version})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer cs.Close()
+			if got := cs.InitializeResult().ProtocolVersion; got != version {
+				t.Errorf("negotiated %q, want %q", got, version)
+			}
+			res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "list_tasks", Arguments: map[string]any{}})
+			if err != nil || res.IsError {
+				t.Fatalf("list_tasks: %v %+v", err, res)
+			}
+		})
+	}
+}

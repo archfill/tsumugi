@@ -16,6 +16,8 @@ import (
 
 	"github.com/archfill/tsumugi/v2/internal/auth"
 	"github.com/archfill/tsumugi/v2/internal/config"
+	"github.com/archfill/tsumugi/v2/internal/hook"
+	"github.com/archfill/tsumugi/v2/internal/hookhttp"
 	"github.com/archfill/tsumugi/v2/internal/mcpserver"
 	"github.com/archfill/tsumugi/v2/internal/report"
 	"github.com/archfill/tsumugi/v2/internal/store"
@@ -26,7 +28,8 @@ const usage = `usage:
   tsumugi-server agent add --harness <name> --device <name>
   tsumugi-server agent list
   tsumugi-server agent revoke <agent-id>
-environment: TSUMUGI_LISTEN (default :8080), TSUMUGI_DB (default ./tsumugi.db)`
+environment: TSUMUGI_LISTEN (default :8080), TSUMUGI_DB (default ./tsumugi.db),
+  TSUMUGI_REPORT_EVERY_TURNS (default 5)`
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -67,6 +70,7 @@ func serve(ctx context.Context, cfg config.Config) error {
 	})
 	mcpHandler := mcpserver.Handler(mcpserver.New(report.New(st)))
 	mux.Handle("/mcp", auth.Middleware(st)(mcpHandler))
+	mux.Handle("/hook/", auth.Middleware(st)(hookhttp.Handler(hook.New(st, cfg.ReportEveryTurns))))
 
 	srv := &http.Server{Addr: cfg.Listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	errCh := make(chan error, 1)
