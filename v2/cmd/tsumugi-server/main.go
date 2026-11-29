@@ -1,0 +1,138 @@
+// Command tsumugi-server runs the tsumugi report channel and manages agent tokens.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"text/tabwriter"
+	"time"
+
+	"github.com/archfill/tsumugi/v2/internal/auth"
+	"github.com/archfill/tsumugi/v2/internal/config"
+	"github.com/archfill/tsumugi/v2/internal/mcpserver"
+	"github.com/archfill/tsumugi/v2/internal/report"
+	"github.com/archfill/tsumugi/v2/internal/store"
+)
+
+const usage = `usage:
+  tsumugi-server serve
+  tsumugi-server agent add --harness <name> --device <name>
+  tsumugi-server agent list
+  tsumugi-server agent revoke <agent-id>
+environment: TSUMUGI_LISTEN (default :8080), TSUMUGI_DB (default ./tsumugi.db)`
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	if len(args) == 0 {
+		return errors.New(usage)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	cfg := config.Load()
+	switch args[0] {
+	case "serve":
+		return serve(ctx, cfg)
+	case "agent":
+		if len(args) < 2 {
+			return errors.New(usage)
+		}
+		return agentCmd(ctx, cfg, args[1], args[2:])
+	}
+	return errors.New(usage)
+}
+
+func serve(ctx context.Context, cfg config.Config) error {
+	st, err := store.Open(ctx, cfg.DB)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintln(w, "ok")
+	})
+	mcpHandler := mcpserver.Handler(mcpserver.New(report.New(st)))
+	mux.Handle("/mcp", auth.Middleware(st)(mcpHandler))
+
+	srv := &http.Server{Addr: cfg.Listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	errCh := make(chan error, 1)
+	go func() { errCh <- srv.ListenAndServe() }()
+	log.Printf("listening on %s (db %s)", cfg.Listen, cfg.DB)
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return srv.Shutdown(shutdownCtx)
+}
+
+func agentCmd(ctx context.Context, cfg config.Config, sub string, args []string) error {
+	st, err := store.Open(ctx, cfg.DB)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	switch sub {
+	case "add":
+		fs := flag.NewFlagSet("agent add", flag.ContinueOnError)
+		harness := fs.String("harness", "", "harness name (claude-code, codex, ...)")
+		device := fs.String("device", "", "device name (mac, archfill-nixos, ...)")
+		if err := fs.Parse(args); err != nil {
+			return err
+		}
+		if *harness == "" || *device == "" {
+			return errors.New("--harness and --device are required")
+		}
+		token, hash, err := auth.NewToken()
+		if err != nil {
+			return err
+		}
+		a, err := st.InsertAgent(ctx, *harness, *device, hash)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "agent %s (%s on %s) created. The token is shown only once:\n", a.ID, a.Harness, a.Device)
+		fmt.Println(token)
+		return nil
+	case "list":
+		as, err := st.ListAgents(ctx)
+		if err != nil {
+			return err
+		}
+		w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(w, "ID\tHARNESS\tDEVICE\tCREATED\tREVOKED")
+		for _, a := range as {
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", a.ID, a.Harness, a.Device, a.CreatedAt, a.RevokedAt)
+		}
+		return w.Flush()
+	case "revoke":
+		if len(args) != 1 {
+			return errors.New("usage: tsumugi-server agent revoke <agent-id>")
+		}
+		if err := st.RevokeAgent(ctx, args[0]); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				return fmt.Errorf("no active agent %q", args[0])
+			}
+			return err
+		}
+		fmt.Printf("agent %s revoked\n", args[0])
+		return nil
+	}
+	return errors.New(usage)
+}
