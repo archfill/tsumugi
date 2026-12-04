@@ -3,7 +3,7 @@ module github.com/archfill/tsumugi
 go 1.27.3
 
 require (
-	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/modelcontextprotocol/go-sdk v1.9.0
 	modernc.org/sqlite v1.63.0
 )
 
