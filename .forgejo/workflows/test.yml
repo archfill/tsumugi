@@ -10,7 +10,7 @@ on:
 jobs:
   test:
     runs-on: pve-amd64
-    container: golang:1.27.4-bookworm
+    container: golang:1.27.4-trixie  # 本番 (CT 104・VM 200) と同じ Debian 13。bookworm の git 2.39 では utsushi の pre-receive のテストが通らない
     steps:
       - name: clone (checkout の action は使わない。container に node が無いため)
         env:
