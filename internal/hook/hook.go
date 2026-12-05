@@ -153,7 +153,7 @@ func blockReason(unreported int, sessionID, project, lastTask string) string {
 	b.WriteString("- 書き方: task_status は in_progress / paused / done。result（できたこと）と remaining（残りと次の一手。無ければ「なし」）は必須。")
 	b.WriteString("経緯は background、決めたことと守る制約は decisions、未解決の問いは open_questions に。")
 	b.WriteString("相対の日付は絶対の日付に直し、固有名詞と数値は残し、変化は「何から何へ」で書き、秘密は書かない。\n")
-	b.WriteString("報告を書いたら、そのまま作業を終えてください。")
+	b.WriteString("ユーザーへの返答はもう届いています。報告を書いたら、返答を繰り返したり、報告したことを知らせたりせず、何も書かずに終えてください。")
 	return b.String()
 }
 
